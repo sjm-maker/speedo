@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090A0C" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Pace — Offline Movement Speedometer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #090A0C;
+      --surface: #0E1014;
+      --hairline: rgba(255, 255, 255, 0.09);
+      --grid-dot: rgba(255, 255, 255, 0.035);
+      --text: #F4F4F0;
+      --muted: #848B98;
+      --subtle: #4A505C;
+      --accent: #34D399;
+      --glow: rgba(52, 211, 153, 0.14);
+      --warn: #FBBF24;
+      --danger: #F87171;
+      --overlay: rgba(0, 0, 0, 0.65);
+    }
+
+    [data-theme="paper"] {
+      --bg: #F5F2EA;
+      --surface: #FAF8F3;
+      --hairline: rgba(17, 19, 21, 0.10);
+      --grid-dot: rgba(17, 19, 21, 0.045);
+      --text: #121316;
+      --muted: #666D78;
+      --subtle: #9DA3AE;
+      --accent: #059669;
+      --glow: rgba(5, 150, 105, 0.10);
+      --warn: #D97706;
+      --danger: #DC2626;
+      --overlay: rgba(17, 19, 21, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    /* Subtle pixel dot-matrix atmosphere */
+    .matrix-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+      background-size: 14px 14px;
+      mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.15) 68%, transparent 100%);
+      -webkit-mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.15) 68%, transparent 100%);
+      z-index: 0;
+    }
+
+    /* Kinetic ambient aura behind the number */
+    .speed-aura {
+      position: fixed;
+      left: 50%;
+      top: 48%;
+      width: min(82vw, 480px);
+      height: min(82vw, 480px);
+      transform: translate(-50%, -50%) scale(0.85);
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--glow) 0%, transparent 68%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+      z-index: 0;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top, 16px) 24px env(safe-area-inset-bottom, 24px);
+    }
+
+    /* Minimal top bar (no boxy containers) */
+    .top-bar {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 14px) + 14px);
+      left: 20px;
+      right: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      width: 44px;
+      height: 44px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border-radius: 50%;
+      transition: color 0.2s ease, transform 0.15s ease, background-color 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      color: var(--text);
+      background: var(--hairline);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.9);
+    }
+
+    .status-pill {
+      pointer-events: auto;
+      height: 32px;
+      padding: 0 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: color 0.2s ease, transform 0.15s ease;
+    }
+
+    .status-pill:hover {
+      color: var(--text);
+    }
+
+    .status-pill:active {
+      transform: scale(0.95);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background: var(--subtle);
+      transition: background-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .status-dot.live {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: pulse 2.2s infinite;
+    }
+
+    .status-dot.demo {
+      background: var(--warn);
+      box-shadow: 0 0 8px var(--warn);
+    }
+
+    .status-dot.error {
+      background: var(--danger);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.85); }
+    }
+
+    /* Main tap stage */
+    .stage {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      padding: 20px;
+      position: relative;
+    }
+
+    .dial-wrap {
+      position: relative;
+      width: min(88vw, 430px);
+      height: min(88vw, 430px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 32px;
+    }
+
+    .arc-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .arc-track {
+      fill: none;
+      stroke: rgba(140, 148, 162, 0.22);
+      stroke-width: 4;
+      stroke-linecap: round;
+    }
+
+    [data-theme="paper"] .arc-track {
+      stroke: rgba(100, 109, 120, 0.20);
+    }
+
+    @keyframes arcHue {
+      0%   { filter: blur(4px) hue-rotate(0deg); }
+      50%  { filter: blur(5px) hue-rotate(180deg); }
+      100% { filter: blur(4px) hue-rotate(360deg); }
+    }
+
+    @keyframes arcHueCore {
+      0%   { filter: blur(1.1px) hue-rotate(0deg); }
+      50%  { filter: blur(1.3px) hue-rotate(180deg); }
+      100% { filter: blur(1.1px) hue-rotate(360deg); }
+    }
+
+    .arc-glow {
+      fill: none;
+      stroke: url(#arcGrad);
+      stroke-width: 11;
+      stroke-linecap: round;
+      opacity: 0;
+      transition: stroke-dashoffset 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+      animation: arcHue 11s ease-in-out infinite;
+    }
+
+    .arc-active {
+      fill: none;
+      stroke: url(#arcGrad);
+      stroke-width: 5.5;
+      stroke-linecap: round;
+      opacity: 0;
+      transition: stroke-dashoffset 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+      animation: arcHueCore 11s ease-in-out infinite;
+    }
+
+    @keyframes gradientFlow {
+      0%   { background-position: 0% 50%;   filter: blur(0.45px) hue-rotate(0deg) drop-shadow(0 0 18px rgba(56, 189, 248, 0.40)) drop-shadow(0 0 40px rgba(167, 139, 250, 0.26)); }
+      50%  { background-position: 100% 50%; filter: blur(0.55px) hue-rotate(180deg) drop-shadow(0 0 22px rgba(52, 211, 153, 0.44)) drop-shadow(0 0 44px rgba(244, 114, 182, 0.28)); }
+      100% { background-position: 0% 50%;   filter: blur(0.45px) hue-rotate(360deg) drop-shadow(0 0 18px rgba(56, 189, 248, 0.40)) drop-shadow(0 0 40px rgba(167, 139, 250, 0.26)); }
+    }
+
+    .speed-readout {
+      position: relative;
+      z-index: 2;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      font-size: clamp(3.6rem, 17.5vw, 6.8rem);
+      line-height: 0.94;
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
+      margin: 0;
+      padding: 0.06em 0.08em;
+      background: linear-gradient(125deg, #34D399, #38BDF8, #A78BFA, #F472B6, #FBBF24, #34D399);
+      background-size: 300% 300%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: transparent;
+      animation: gradientFlow 11s ease-in-out infinite;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
+      will-change: transform, opacity, filter, background-position;
+    }
+
+    [data-theme="paper"] .speed-readout {
+      background: linear-gradient(125deg, #059669, #0284C7, #7C3AED, #DB2777, #D97706, #059669);
+      background-size: 300% 300%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: transparent;
+    }
+
+    .speed-readout.pop {
+      transform: scale(0.94);
+      opacity: 0.45;
+    }
+
+    .unit-label {
+      position: relative;
+      z-index: 2;
+      margin-top: 14px;
+      font-size: clamp(1.05rem, 4vw, 1.45rem);
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: var(--text);
+      opacity: 0.88;
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+
+    .unit-label.pop {
+      opacity: 0.35;
+      transform: translateY(4px);
+    }
+
+    .tap-hint {
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom, 16px) + 16px);
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--subtle);
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+
+    .tap-hint.hidden {
+      opacity: 0;
+    }
+
+    /* Editorial Hairline Slide-over Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--overlay);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+      z-index: 40;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: min(86vw, 340px);
+      background: var(--surface);
+      border-right: 1px solid var(--hairline);
+      transform: translateX(-100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      padding: calc(env(safe-area-inset-top, 16px) + 16px) 22px calc(env(safe-area-inset-bottom, 16px) + 20px);
+    }
+
+    .drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 0 16px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .drawer-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+    }
+
+    .unit-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .unit-item {
+      width: 100%;
+      border: none;
+      border-bottom: 1px solid var(--hairline);
+      background: transparent;
+      color: var(--text);
+      padding: 13px 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      transition: opacity 0.15s ease, padding-left 0.15s ease;
+    }
+
+    .unit-item:last-child {
+      border-bottom: none;
+    }
+
+    .unit-item:hover {
+      padding-left: 6px;
+    }
+
+    .unit-item-left {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .unit-item-name {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      transition: color 0.15s ease;
+    }
+
+    .unit-item.active .unit-item-name {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .unit-item-abbr {
+      font-size: 11px;
+      color: var(--subtle);
+    }
+
+    .unit-item-val {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 17px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--subtle);
+    }
+
+    .unit-item.active .unit-item-val {
+      color: var(--accent);
+    }
+
+    .drawer-footer {
+      border-top: 1px solid var(--hairline);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 0;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .text-toggle {
+      border: none;
+      border-bottom: 1px solid var(--hairline);
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      padding: 4px 2px;
+      cursor: pointer;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .text-toggle.active {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .gps-note {
+      font-size: 11px;
+      color: var(--subtle);
+      padding-top: 6px;
+      line-height: 1.45;
+    }
+  </style>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+</head>
+<body>
+  <div class="matrix-bg"></div>
+  <div class="speed-aura" id="speed-aura"></div>
+
+  <div class="app-shell">
+    <div class="top-bar">
+      <button class="icon-btn" id="menu-btn" type="button" aria-label="Choose speed unit">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square">
+          <line x1="3" y1="7" x2="21" y2="7"></line>
+          <line x1="3" y1="12" x2="15" y2="12"></line>
+          <line x1="3" y1="17" x2="10" y2="17"></line>
+        </svg>
+      </button>
+
+      <button class="status-pill" id="status-btn" type="button" title="Tap to switch between GPS and Walk Demo">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Connecting GPS</span>
+      </button>
+    </div>
+
+    <main class="stage" id="tap-stage" role="button" tabindex="0" aria-label="Tap to switch speed unit">
+      <div class="dial-wrap">
+        <svg class="arc-svg" viewBox="0 0 360 360" aria-hidden="true">
+          <defs>
+            <linearGradient id="arcGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#34D399" />
+              <stop offset="35%" stop-color="#38BDF8" />
+              <stop offset="70%" stop-color="#A78BFA" />
+              <stop offset="100%" stop-color="#F472B6" />
+            </linearGradient>
+          </defs>
+          <g transform="rotate(135 180 180)">
+            <circle class="arc-track" cx="180" cy="180" r="162" stroke-dasharray="763.41 1017.88" stroke-dashoffset="0" />
+            <circle class="arc-glow" id="arc-glow" cx="180" cy="180" r="162" stroke-dasharray="763.41 1017.88" stroke-dashoffset="763.41" />
+            <circle class="arc-active" id="arc-active" cx="180" cy="180" r="162" stroke-dasharray="763.41 1017.88" stroke-dashoffset="763.41" />
+          </g>
+        </svg>
+        <h1 class="speed-readout" id="speed-value">0.00</h1>
+        <div class="unit-label" id="unit-label">meters per second</div>
+      </div>
+    </main>
+
+    <div class="tap-hint" id="tap-hint">Tap anywhere to switch unit</div>
+  </div>
+
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <span class="drawer-title">Speed Units</span>
+      <button class="icon-btn" id="close-drawer-btn" type="button" aria-label="Close menu" style="width:36px;height:36px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="unit-list" id="unit-list"></div>
+
+    <div class="drawer-footer">
+      <div class="setting-row">
+        <span>Walk Demo (indoors)</span>
+        <button class="text-toggle" id="demo-toggle" type="button">Off</button>
+      </div>
+      <div class="setting-row">
+        <span>Appearance</span>
+        <button class="text-toggle" id="theme-toggle" type="button">Obsidian</button>
+      </div>
+      <div class="gps-note" id="gps-note">
+        Offline GPS active. Auto-zero & drift filter ignore stationary jitter under 0.35 m/s.
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    (function () {
+      const UNITS = [
+        { id: 'mps',    label: 'meters per second',      abbr: 'm/s',    factor: 1,         decimals: 2 },
+        { id: 'kmh',    label: 'kilometers per hour',    abbr: 'km/h',   factor: 3.6,       decimals: 2 },
+        { id: 'mph',    label: 'miles per hour',         abbr: 'mph',    factor: 2.236936,  decimals: 2 },
+        { id: 'mphr',   label: 'meters per hour',        abbr: 'm/h',    factor: 3600,      decimals: 0 },
+        { id: 'mpm',    label: 'meters per minute',      abbr: 'm/min',  factor: 60,        decimals: 1 },
+        { id: 'cmps',   label: 'centimeters per second', abbr: 'cm/s',   factor: 100,       decimals: 0 },
+        { id: 'fps',    label: 'feet per second',        abbr: 'ft/s',   factor: 3.28084,   decimals: 2 },
+        { id: 'fpm',    label: 'feet per minute',        abbr: 'ft/min', factor: 196.8504,  decimals: 0 },
+        { id: 'ypm',    label: 'yards per minute',       abbr: 'yd/min', factor: 65.6168,   decimals: 1 },
+        { id: 'kmpm',   label: 'kilometers per minute',  abbr: 'km/min', factor: 0.06,      decimals: 3 }
+      ];
+
+      const STORAGE_UNIT_KEY = 'pace_unit_index_v1';
+      const STORAGE_THEME_KEY = 'pace_theme_v1';
+
+      let unitIndex = 0;
+      let theme = 'obsidian';
+      let currentMps = 0;
+      let smoothedMps = 0;
+      let displayMps = 0;
+      let animRaf = null;
+      let demoMode = false;
+      let demoTimer = null;
+      let watchId = null;
+      let lastFix = null;
+      let lastFixAt = 0;
+      let zeroTimer = null;
+      let hintDismissed = false;
+
+      // Load saved preferences safely
+      try {
+        const savedUnit = parseInt(localStorage.getItem(STORAGE_UNIT_KEY), 10);
+        if (!Number.isNaN(savedUnit) && savedUnit >= 0 && savedUnit < UNITS.length) {
+          unitIndex = savedUnit;
+        }
+        const savedTheme = localStorage.getItem(STORAGE_THEME_KEY);
+        if (savedTheme === 'paper' || savedTheme === 'obsidian') {
+          theme = savedTheme;
+        }
+      } catch (e) {}
+
+      // DOM refs
+      const speedEl = document.getElementById('speed-value');
+      const unitLabelEl = document.getElementById('unit-label');
+      const speedAura = document.getElementById('speed-aura');
+      const arcGlow = document.getElementById('arc-glow');
+      const arcActive = document.getElementById('arc-active');
+      const ARC_LEN = 763.41;
+      const tapStage = document.getElementById('tap-stage');
+      const tapHint = document.getElementById('tap-hint');
+      const menuBtn = document.getElementById('menu-btn');
+      const closeDrawerBtn = document.getElementById('close-drawer-btn');
+      const drawer = document.getElementById('drawer');
+      const backdrop = document.getElementById('drawer-backdrop');
+      const unitListEl = document.getElementById('unit-list');
+      const statusBtn = document.getElementById('status-btn');
+      const statusDot = document.getElementById('status-dot');
+      const statusText = document.getElementById('status-text');
+      const demoToggle = document.getElementById('demo-toggle');
+      const themeToggle = document.getElementById('theme-toggle');
+      const gpsNote = document.getElementById('gps-note');
+      const metaTheme = document.getElementById('meta-theme-color');
+
+      function applyTheme(nextTheme) {
+        theme = nextTheme;
+        if (theme === 'paper') {
+          document.documentElement.setAttribute('data-theme', 'paper');
+          metaTheme.setAttribute('content', '#F5F2EA');
+          themeToggle.textContent = 'Paper';
+        } else {
+          document.documentElement.removeAttribute('data-theme');
+          metaTheme.setAttribute('content', '#090A0C');
+          themeToggle.textContent = 'Obsidian';
+        }
+        try { localStorage.setItem(STORAGE_THEME_KEY, theme); } catch (e) {}
+      }
+
+      function formatValue(mps, unit) {
+        const val = Math.max(0, mps * unit.factor);
+        return val.toFixed(unit.decimals);
+      }
+
+      function renderSpeed() {
+        const unit = UNITS[unitIndex];
+        speedEl.textContent = formatValue(displayMps, unit);
+        unitLabelEl.textContent = unit.label;
+
+        // Kinetic aura & cadence bar (0 -> 3.0 m/s brisk walk/jog scale)
+        const ratio = Math.min(1, Math.max(0, displayMps / 3.0));
+        speedAura.style.opacity = displayMps > 0.05 ? String(0.35 + ratio * 0.65) : '0';
+        speedAura.style.transform = `translate(-50%, -50%) scale(${(0.85 + ratio * 0.35).toFixed(3)})`;
+
+        const offset = (ARC_LEN * (1 - ratio)).toFixed(2);
+        const arcOpacity = displayMps > 0.03 ? '1' : '0';
+        arcGlow.style.strokeDashoffset = offset;
+        arcGlow.style.opacity = displayMps > 0.03 ? '0.75' : '0';
+        arcActive.style.strokeDashoffset = offset;
+        arcActive.style.opacity = arcOpacity;
+
+        // Update drawer live previews if open
+        if (drawer.classList.contains('open')) {
+          const items = unitListEl.querySelectorAll('.unit-item');
+          items.forEach((btn, idx) => {
+            btn.classList.toggle('active', idx === unitIndex);
+            const valEl = btn.querySelector('.unit-item-val');
+            if (valEl) {
+              valEl.textContent = formatValue(displayMps, UNITS[idx]);
+            }
+          });
+        }
+      }
+
+      function animateDisplay() {
+        cancelAnimationFrame(animRaf);
+        function step() {
+          const diff = smoothedMps - displayMps;
+          if (Math.abs(diff) < 0.005) {
+            displayMps = smoothedMps;
+            renderSpeed();
+            return;
+          }
+          displayMps += diff * 0.22;
+          renderSpeed();
+          animRaf = requestAnimationFrame(step);
+        }
+        animRaf = requestAnimationFrame(step);
+      }
+
+      function buildUnitList() {
+        unitListEl.innerHTML = '';
+        UNITS.forEach((u, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'unit-item' + (idx === unitIndex ? ' active' : '');
+          btn.innerHTML = `
+            <div class="unit-item-left">
+              <span class="unit-item-name">${u.label}</span>
+              <span class="unit-item-abbr">${u.abbr}</span>
+            </div>
+            <span class="unit-item-val">${formatValue(displayMps, u)}</span>
+          `;
+          btn.addEventListener('click', () => {
+            selectUnit(idx);
+            closeDrawer();
+          });
+          unitListEl.appendChild(btn);
+        });
+      }
+
+      function triggerPop() {
+        speedEl.classList.add('pop');
+        unitLabelEl.classList.add('pop');
+        setTimeout(() => {
+          speedEl.classList.remove('pop');
+          unitLabelEl.classList.remove('pop');
+        }, 120);
+      }
+
+      function selectUnit(idx) {
+        unitIndex = (idx + UNITS.length) % UNITS.length;
+        try { localStorage.setItem(STORAGE_UNIT_KEY, String(unitIndex)); } catch (e) {}
+        if (!hintDismissed) {
+          hintDismissed = true;
+          tapHint.classList.add('hidden');
+        }
+        triggerPop();
+        renderSpeed();
+      }
+
+      function cycleUnit() {
+        selectUnit(unitIndex + 1);
+      }
+
+      function openDrawer() {
+        buildUnitList();
+        drawer.classList.add('open');
+        backdrop.classList.add('open');
+        drawer.setAttribute('aria-hidden', 'false');
+      }
+
+      function closeDrawer() {
+        drawer.classList.remove('open');
+        backdrop.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+      }
+
+      function setStatus(state, label, note) {
+        statusDot.className = 'status-dot' + (state ? ' ' + state : '');
+        statusText.textContent = label;
+        if (note) gpsNote.textContent = note;
+      }
+
+      // Haversine distance in meters
+      function haversineMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = (d) => d * Math.PI / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 +
+                  Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function updateFromSpeed(rawMps) {
+        // Deadband to filter stationary GPS/Doppler drift (< 0.35 m/s)
+        const cleanMps = rawMps < 0.35 ? 0 : rawMps;
+        currentMps = cleanMps;
+        if (cleanMps === 0) {
+          smoothedMps = smoothedMps < 0.25 ? 0 : smoothedMps * 0.35;
+        } else {
+          smoothedMps = smoothedMps * 0.4 + cleanMps * 0.6;
+        }
+        animateDisplay();
+      }
+
+      function startZeroWatchdog() {
+        clearInterval(zeroTimer);
+        zeroTimer = setInterval(() => {
+          if (demoMode) return;
+          if (lastFixAt > 0 && Date.now() - lastFixAt > 3000 && smoothedMps > 0) {
+            updateFromSpeed(0);
+          }
+        }, 1000);
+      }
+
+      function startGPS() {
+        stopDemo();
+        lastFix = null;
+        lastFixAt = 0;
+        if (!('geolocation' in navigator)) {
+          setStatus('error', 'No GPS', 'Geolocation is not supported in this browser. Turn on Walk Demo to preview.');
+          return;
+        }
+        if (watchId !== null) {
+          navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+        }
+
+        setStatus('', 'Waiting GPS', 'Listening for offline GPS satellite fix...');
+        startZeroWatchdog();
+
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            if (demoMode) return;
+            const c = pos.coords;
+            const now = pos.timestamp || Date.now();
+            const acc = typeof c.accuracy === 'number' ? c.accuracy : 999;
+
+            if (acc > 30) {
+              setStatus('', `Weak GPS (±${Math.round(acc)}m)`, 'GPS accuracy is too low indoors; ignoring noisy jumps.');
+              updateFromSpeed(0);
+              return;
+            }
+
+            let rawMps = null;
+            const hasNativeSpeed = typeof c.speed === 'number' && !Number.isNaN(c.speed) && c.speed >= 0;
+
+            if (hasNativeSpeed) {
+              rawMps = c.speed;
+              lastFix = { lat: c.latitude, lon: c.longitude, time: now };
+            } else if (lastFix) {
+              const dt = (now - lastFix.time) / 1000;
+              if (dt >= 2.0) {
+                const dist = haversineMeters(lastFix.lat, lastFix.lon, c.latitude, c.longitude);
+                const noiseFloor = Math.max(3.5, acc * 0.75);
+                if (dist <= noiseFloor) {
+                  rawMps = 0;
+                } else {
+                  const est = dist / dt;
+                  if (est <= 8.0) {
+                    rawMps = est;
+                  }
+                }
+                lastFix = { lat: c.latitude, lon: c.longitude, time: now };
+              }
+            } else {
+              lastFix = { lat: c.latitude, lon: c.longitude, time: now };
+              rawMps = 0;
+            }
+
+            lastFixAt = Date.now();
+            setStatus('live', 'GPS Live', `Offline GPS active (±${Math.round(acc)}m). Auto-zero & drift filter enabled.`);
+
+            if (rawMps !== null) {
+              updateFromSpeed(rawMps);
+            }
+          },
+          (err) => {
+            if (demoMode) return;
+            const msg = err.code === 1
+              ? 'Location permission blocked. Allow GPS or use Walk Demo.'
+              : 'GPS signal unavailable indoors. Move outdoors or try Walk Demo.';
+            setStatus('error', 'GPS Off', msg);
+            updateFromSpeed(0);
+          },
+          {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 15000
+          }
+        );
+      }
+
+      function startDemo() {
+        demoMode = true;
+        clearInterval(zeroTimer);
+        if (watchId !== null && 'geolocation' in navigator) {
+          navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+        }
+        demoToggle.classList.add('active');
+        demoToggle.textContent = 'On';
+        setStatus('demo', 'Walk Demo', 'Simulating a natural walking pace (~1.38 m/s) for indoor preview.');
+
+        let t = 0;
+        updateFromSpeed(1.38);
+        clearInterval(demoTimer);
+        demoTimer = setInterval(() => {
+          t += 0.35;
+          const simulated = 1.38 + Math.sin(t) * 0.14 + Math.cos(t * 0.43) * 0.07;
+          updateFromSpeed(simulated);
+        }, 650);
+      }
+
+      function stopDemo() {
+        demoMode = false;
+        clearInterval(demoTimer);
+        demoTimer = null;
+        demoToggle.classList.remove('active');
+        demoToggle.textContent = 'Off';
+      }
+
+      // Event listeners
+      tapStage.addEventListener('click', cycleUnit);
+      tapStage.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          cycleUnit();
+        }
+      });
+
+      menuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openDrawer();
+      });
+
+      closeDrawerBtn.addEventListener('click', closeDrawer);
+      backdrop.addEventListener('click', closeDrawer);
+
+      statusBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (demoMode) {
+          startGPS();
+        } else {
+          startDemo();
+        }
+      });
+
+      demoToggle.addEventListener('click', () => {
+        if (demoMode) {
+          startGPS();
+        } else {
+          startDemo();
+        }
+      });
+
+      themeToggle.addEventListener('click', () => {
+        applyTheme(theme === 'obsidian' ? 'paper' : 'obsidian');
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && drawer.classList.contains('open')) {
+          closeDrawer();
+        }
+      });
+
+      // Init
+      applyTheme(theme);
+      renderSpeed();
+      startGPS();
+    })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

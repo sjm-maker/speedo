@@ -1,0 +1,19 @@
+{
+  "name": "Pace — Offline Movement Speedometer",
+  "short_name": "Pace",
+  "description": "Minimalist offline GPS walking and movement speedometer with tap-to-cycle units.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0C0E",
+  "theme_color": "#0B0C0E",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
